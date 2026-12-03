@@ -7,7 +7,7 @@ export function getPlans(settings) {
       price: "₹0",
       tagline: "Perfect for individuals getting started",
       features: [
-        [true, `Up to ${settings.monthlyLimit} meetings per month`],
+        [true, `Up to ${settings.monthlyLimit} meeting uploads total`],
         [true, `${settings.maxMinutes}-minute max per recording`],
         [true, "Executive summary"],
         [true, "Interactive transcript"],

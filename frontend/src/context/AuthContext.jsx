@@ -4,10 +4,8 @@ import api from "../services/api";
 
 const AuthContext = createContext(null);
 
-// Check whether the saved user is authorized for the requested role.
 export function isAuthorized(user, role) {
-  if (!user || user.role !== role) return false;
-  return true;
+  return Boolean(user && user.role === role);
 }
 
 function getSavedUser() {
@@ -21,7 +19,6 @@ function getSavedUser() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(getSavedUser);
 
-  // Login using the real Django backend.
   async function login(email, password, role) {
     const { data } = await api.post("/auth/login/", {
       email,
@@ -29,23 +26,16 @@ export function AuthProvider({ children }) {
       role,
     });
 
-    // Ensure the backend returned user details.
     if (!data?.user) {
-      throw new Error(
-        "Login response did not contain user details."
-      );
+      throw new Error("Login response did not contain user details.");
     }
 
-    // Django returns tokens inside data.tokens.
     const tokens = data.tokens || data;
 
     if (!tokens.access || !tokens.refresh) {
-      throw new Error(
-        "Login succeeded, but access or refresh tokens were not returned."
-      );
+      throw new Error("Access or refresh token was not returned.");
     }
 
-    // Check the account role before saving the session.
     if (data.user.role !== role) {
       throw new Error(
         `This account has the role "${data.user.role}". Please select the matching role.`
@@ -58,6 +48,8 @@ export function AuthProvider({ children }) {
     const loggedInUser = {
       ...data.user,
       name: data.user.name || data.user.email?.split("@")[0] || "User",
+      profilePicture: data.user.profilePicture || "",
+      avatar: data.user.profilePicture || "",
     };
 
     localStorage.setItem("user", JSON.stringify(loggedInUser));
@@ -66,28 +58,40 @@ export function AuthProvider({ children }) {
     return loggedInUser;
   }
 
-  // Update the signed-in user's profile.
-  function updateProfile(changes) {
-    const savedUser = getSavedUser();
+  async function updateProfile(changes) {
+    if (!user) {
+      throw new Error("Please log in first.");
+    }
 
-    if (!savedUser) return;
+    const payload = { ...changes };
 
-    const next = { ...savedUser, ...changes };
+    if ("avatar" in payload) {
+      payload.profilePicture = payload.avatar;
+      delete payload.avatar;
+    }
 
-    localStorage.setItem("user", JSON.stringify(next));
-    setUser(next);
+    const { data } = await api.patch("/auth/profile/", payload);
+
+    const updatedUser = {
+      ...user,
+      ...data.user,
+      avatar: data.user.profilePicture || "",
+      profilePicture: data.user.profilePicture || "",
+    };
+
+    localStorage.setItem("user", JSON.stringify(updatedUser));
+    setUser(updatedUser);
+
+    return updatedUser;
   }
 
-  // Log out and clear the local session.
   function logout() {
     const refreshToken = localStorage.getItem("refresh");
 
     if (refreshToken) {
-      api
-        .post("/auth/logout/", { refresh: refreshToken })
-        .catch((error) => {
-          console.error("Backend logout failed:", error);
-        });
+      api.post("/auth/logout/", { refresh: refreshToken }).catch((error) => {
+        console.error("Backend logout failed:", error);
+      });
     }
 
     localStorage.removeItem("access");

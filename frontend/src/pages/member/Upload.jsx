@@ -73,24 +73,7 @@ function readDuration(file) {
 // --------------------------------------------------
 
 function getMeetingUsage(meetings) {
-  const currentMonth = new Date().toISOString().slice(0, 7);
-
-  return meetings.filter((meeting) => {
-    const meetingDate =
-      meeting.createdAt ||
-      meeting.created_at ||
-      meeting.date ||
-      "";
-
-    // Match the backend rule: only successfully uploaded
-    // recordings with a positive duration count.
-    const duration = Number(meeting.duration || 0);
-
-    return (
-      duration > 0 &&
-      String(meetingDate).startsWith(currentMonth)
-    );
-  }).length;
+  return meetings.length;
 }
 
 // --------------------------------------------------
@@ -118,23 +101,19 @@ function Upload() {
   const [isUploading, setIsUploading] = useState(false);
 
   // Backend subscription limits.
-  const monthlyLimit = limits?.monthlyMeetings ?? null;
+  const meetingLimit =
+    limits?.meetingLimit ?? limits?.monthlyMeetings ?? null;
   const maxDuration = limits?.maxDurationMinutes ?? null;
   const maxFileSize = limits?.maxUploadSizeMB ?? null;
 
   // Count from backend entitlements usage if available, fallback to meeting list.
-  const usedThisMonth =
-    entitlements?.usage?.meetingsThisMonth ?? getMeetingUsage(meetings);
-
-  // Include the newly successful upload until the meeting list
-  // is refreshed from the backend.
-  const currentUsage =
-    usedThisMonth + (uploaded ? 1 : 0);
+  const meetingsUsed =
+    entitlements?.usage?.meetingsUsed ?? getMeetingUsage(meetings);
 
   const remaining =
-    monthlyLimit === null
+    meetingLimit === null
       ? null
-      : Math.max(0, monthlyLimit - currentUsage);
+      : Math.max(0, meetingLimit - meetingsUsed);
 
   const canUpload =
     entitlementsLoaded &&
@@ -214,7 +193,7 @@ function Upload() {
       setDuration(null);
 
       setError(
-        `You've used all ${monthlyLimit} meetings allowed by your ${plan} plan this month.`
+        `You've used all ${meetingLimit} meetings allowed by your ${plan} plan.`
       );
       return;
     }
@@ -267,7 +246,7 @@ function Upload() {
 
     if (remaining === 0) {
       setError(
-        `You've used all ${monthlyLimit} meetings for this month.`
+        `You've used all ${meetingLimit} meetings allowed by your ${plan} plan.`
       );
       return;
     }
@@ -508,7 +487,7 @@ function Upload() {
                 <span className="text-xs text-gray-500">
                   {remaining === null
                     ? "Unlimited uploads"
-                    : `${remaining} of ${monthlyLimit} uploads left this month`}
+                    : `${remaining} of ${meetingLimit} uploads remaining`}
                 </span>
               </div>
 

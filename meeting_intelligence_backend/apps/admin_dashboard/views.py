@@ -1,3 +1,4 @@
+
 """
 Admin Dashboard API Views
 Provides Admin Analytics, User Management, Meeting Oversight, Job Queues, and System Audit Logs.
@@ -48,11 +49,13 @@ def require_admin(request):
         or getattr(user, "is_staff", False)
         or getattr(user, "is_superuser", False)
     )
+
     if not is_admin:
         return Response(
             {"error": "Administrator access required."},
             status=status.HTTP_403_FORBIDDEN,
         )
+
     return None
 
 
@@ -79,38 +82,55 @@ class AdminDashboardStatsView(APIView):
         processing = meetings_col.count_documents({"status": "processing"})
 
         all_meetings = list(meetings_col.find({}, {"duration": 1}))
+
         total_seconds = sum(
-            float(m.get("duration", 0) or 0) for m in all_meetings
+            float(m.get("duration", 0) or 0)
+            for m in all_meetings
         )
+
         total_hours = round(total_seconds / 3600, 1)
 
-        # Today's stats — computed from real data.
         now = datetime.now(timezone.utc)
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        today_start = now.replace(
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+        ).isoformat()
 
         new_users_today = users_col.count_documents({
             "createdAt": {"$gte": today_start}
         })
+
         meetings_today = meetings_col.count_documents({
             "createdAt": {"$gte": today_start}
         })
+
         successful_today = meetings_col.count_documents({
             "createdAt": {"$gte": today_start},
             "status": "completed",
         })
+
         failed_today = meetings_col.count_documents({
             "createdAt": {"$gte": today_start},
             "status": "failed",
         })
+
         today_meetings_list = list(
             meetings_col.find(
-                {"createdAt": {"$gte": today_start}, "status": "completed"},
+                {
+                    "createdAt": {"$gte": today_start},
+                    "status": "completed"
+                },
                 {"duration": 1}
             )
         )
+
         today_seconds = sum(
-            float(m.get("duration", 0) or 0) for m in today_meetings_list
+            float(m.get("duration", 0) or 0)
+            for m in today_meetings_list
         )
+
         today_hours = round(today_seconds / 3600, 1)
 
         return Response({
@@ -146,18 +166,56 @@ class AdminUsersView(APIView):
             return error
 
         users_col = get_collection("users")
-        users = list(users_col.find({}, sort=[("createdAt", -1)]))
+        meetings_col = get_collection("meetings")
 
-        # Strip password hashes before returning and map fields.
+        users = list(users_col.find({}, sort=[("createdAt", -1)]))
+        meetings = list(meetings_col.find({}))
+
+        user_stats = {}
+
+        for meeting in meetings:
+            user_id = str(meeting.get("userId") or "")
+
+            if not user_id:
+                continue
+
+            if user_id not in user_stats:
+                user_stats[user_id] = {
+                    "meetings": 0,
+                    "seconds": 0
+                }
+
+            user_stats[user_id]["meetings"] += 1
+
+            if str(meeting.get("status", "")).lower() == "completed":
+                user_stats[user_id]["seconds"] += float(
+                    meeting.get("duration", 0) or 0
+                )
+
         sanitized = []
-        for u in users:
-            u_copy = make_json_safe(dict(u))
+
+        for user in users:
+            user_id = str(user.get("_id", ""))
+
+            stats = user_stats.get(
+                user_id,
+                {
+                    "meetings": 0,
+                    "seconds": 0
+                }
+            )
+
+            u_copy = make_json_safe(dict(user))
+
             u_copy.pop("passwordHash", None)
-            u_copy["id"] = str(u.get("_id", ""))
-            u_copy["meetings"] = u.get("totalMeetings", 0)
-            u_copy["minutes"] = u.get("totalMinutesProcessed", 0)
-            u_copy["joined"] = u.get("createdAt")
-            u_copy["lastLogin"] = u.get("lastLoginAt")
+            u_copy.pop("password_hash", None)
+
+            u_copy["id"] = user_id
+            u_copy["meetings"] = stats["meetings"]
+            u_copy["minutes"] = round(stats["seconds"] / 60)
+            u_copy["joined"] = user.get("createdAt")
+            u_copy["lastLogin"] = user.get("lastLoginAt")
+
             sanitized.append(u_copy)
 
         return Response({
@@ -171,6 +229,7 @@ class AdminUsersView(APIView):
             return error
 
         data = request.data
+
         name = data.get("name", "").strip()
         email = data.get("email", "").strip().lower()
         password = data.get("password", "").strip() or "Password123!"
@@ -184,6 +243,7 @@ class AdminUsersView(APIView):
             )
 
         users_col = get_collection("users")
+
         if users_col.find_one({"email": email}):
             return Response(
                 {"error": "A user with this email already exists."},
@@ -191,6 +251,7 @@ class AdminUsersView(APIView):
             )
 
         now_iso = datetime.now(timezone.utc).isoformat()
+
         user_doc = {
             "_id": str(ObjectId()),
             "name": name,
@@ -208,16 +269,22 @@ class AdminUsersView(APIView):
             "subscriptionStatus": "active" if plan in ("pro", "team") else "free",
             "razorpaySubscriptionId": None,
         }
+
         users_col.insert_one(user_doc)
 
         result = make_json_safe(dict(user_doc))
         result.pop("passwordHash", None)
+
         result["id"] = str(user_doc["_id"])
         result["meetings"] = 0
         result["minutes"] = 0
         result["joined"] = now_iso
         result["lastLogin"] = None
-        return Response(result, status=status.HTTP_201_CREATED)
+
+        return Response(
+            result,
+            status=status.HTTP_201_CREATED
+        )
 
 
 class AdminUserDetailView(APIView):
@@ -233,7 +300,9 @@ class AdminUserDetailView(APIView):
             return error
 
         users_col = get_collection("users")
+
         user = users_col.find_one({"_id": user_id})
+
         if not user:
             return Response(
                 {"error": "User not found."},
@@ -241,30 +310,42 @@ class AdminUserDetailView(APIView):
             )
 
         updates = {}
+
         if "role" in request.data:
             updates["role"] = request.data["role"]
+
         if "status" in request.data:
             updates["status"] = request.data["status"]
+
         if "plan" in request.data:
             updates["plan"] = request.data["plan"]
+
             if request.data["plan"] in ("pro", "team"):
                 updates["subscriptionStatus"] = "active"
             else:
                 updates["subscriptionStatus"] = "free"
+
         if "name" in request.data:
             updates["name"] = request.data["name"]
 
         if updates:
-            users_col.update_one({"_id": user_id}, {"$set": updates})
+            users_col.update_one(
+                {"_id": user_id},
+                {"$set": updates}
+            )
 
         updated = users_col.find_one({"_id": user_id})
+
         result = make_json_safe(dict(updated))
         result.pop("passwordHash", None)
+        result.pop("password_hash", None)
+
         result["id"] = str(updated.get("_id", ""))
         result["meetings"] = updated.get("totalMeetings", 0)
         result["minutes"] = updated.get("totalMinutesProcessed", 0)
         result["joined"] = updated.get("createdAt")
         result["lastLogin"] = updated.get("lastLoginAt")
+
         return Response(result)
 
     def delete(self, request, user_id):
@@ -273,13 +354,18 @@ class AdminUserDetailView(APIView):
             return error
 
         users_col = get_collection("users")
+
         res = users_col.delete_one({"_id": user_id})
+
         if res.deleted_count == 0:
             return Response(
                 {"error": "User not found."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        return Response({"message": "User deleted successfully."})
+
+        return Response({
+            "message": "User deleted successfully."
+        })
 
 
 class AdminMeetingsView(APIView):
@@ -295,26 +381,46 @@ class AdminMeetingsView(APIView):
 
         meetings_col = get_collection("meetings")
         users_col = get_collection("users")
-        meetings = list(meetings_col.find({}, sort=[("createdAt", -1)]))
 
-        user_ids = list({str(m.get("userId")) for m in meetings if m.get("userId")})
+        meetings = list(
+            meetings_col.find({}, sort=[("createdAt", -1)])
+        )
+
+        user_ids = list({
+            str(m.get("userId"))
+            for m in meetings
+            if m.get("userId")
+        })
+
         user_map = {}
+
         if user_ids:
             for u in users_col.find({"_id": {"$in": user_ids}}):
-                user_map[str(u["_id"])] = u.get("name") or u.get("email") or "Unknown"
+                user_map[str(u["_id"])] = (
+                    u.get("name")
+                    or u.get("email")
+                    or "Unknown"
+                )
 
         safe_meetings = []
+
         for m in meetings:
             sm = make_json_safe(dict(m))
+
             sm["id"] = str(m.get("_id", ""))
+
             uid = str(m.get("userId", ""))
+
             sm["owner"] = user_map.get(uid, "Unknown")
             sm["date"] = (m.get("createdAt") or "")[:10]
             sm["speakers"] = m.get("speakerCount", 0)
+
             seconds = float(m.get("duration", 0) or 0)
             sm["duration"] = round(seconds / 60)
+
             sm["error"] = m.get("failureReason") or ""
             sm["stage"] = m.get("failureStage") or ""
+
             safe_meetings.append(sm)
 
         return Response({
@@ -339,28 +445,73 @@ class AdminAnalyticsView(APIView):
         chat_col = get_collection("chat_messages")
 
         now = datetime.now(timezone.utc)
-        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+        today_start = now.replace(
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+        ).isoformat()
+
         week_start = (now - timedelta(days=7)).isoformat()
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+        month_start = now.replace(
+            day=1,
+            hour=0,
+            minute=0,
+            second=0,
+            microsecond=0
+        ).isoformat()
 
         total_registered = users_col.count_documents({})
-        new_today = users_col.count_documents({"createdAt": {"$gte": today_start}})
-        new_this_week = users_col.count_documents({"createdAt": {"$gte": week_start}})
-        new_this_month = users_col.count_documents({"createdAt": {"$gte": month_start}})
-        active_users = users_col.count_documents({"status": "active"})
-        disabled_users = users_col.count_documents({"status": "disabled"})
+        new_today = users_col.count_documents({
+            "createdAt": {"$gte": today_start}
+        })
+
+        new_this_week = users_col.count_documents({
+            "createdAt": {"$gte": week_start}
+        })
+
+        new_this_month = users_col.count_documents({
+            "createdAt": {"$gte": month_start}
+        })
+
+        active_users = users_col.count_documents({
+            "status": "active"
+        })
+
+        disabled_users = users_col.count_documents({
+            "status": "disabled"
+        })
 
         total_meetings = meetings_col.count_documents({})
-        successful = meetings_col.count_documents({"status": "completed"})
-        failed = meetings_col.count_documents({"status": "failed"})
-        processing = meetings_col.count_documents({"status": "processing"})
+        successful = meetings_col.count_documents({
+            "status": "completed"
+        })
+
+        failed = meetings_col.count_documents({
+            "status": "failed"
+        })
+
+        processing = meetings_col.count_documents({
+            "status": "processing"
+        })
 
         all_meetings_list = list(
-            meetings_col.find({"status": "completed"}, {"duration": 1})
+            meetings_col.find(
+                {"status": "completed"},
+                {"duration": 1}
+            )
         )
-        durations = [float(m.get("duration", 0) or 0) for m in all_meetings_list]
+
+        durations = [
+            float(m.get("duration", 0) or 0)
+            for m in all_meetings_list
+        ]
+
         avg_duration_min = (
-            round(sum(durations) / len(durations) / 60, 1) if durations else 0
+            round(sum(durations) / len(durations) / 60, 1)
+            if durations else 0
         )
 
         ask_ai_queries = chat_col.count_documents({})
@@ -400,8 +551,15 @@ class AdminJobsView(APIView):
             return error
 
         jobs_col = get_collection("processing_jobs")
-        jobs = list(jobs_col.find({}, sort=[("startedAt", -1)]))
-        safe_jobs = [make_json_safe(j) for j in jobs]
+
+        jobs = list(
+            jobs_col.find({}, sort=[("startedAt", -1)])
+        )
+
+        safe_jobs = [
+            make_json_safe(j)
+            for j in jobs
+        ]
 
         return Response({
             "totalJobs": len(safe_jobs),
@@ -422,17 +580,29 @@ class AdminLogsView(APIView):
             return error
 
         logs_col = get_collection("system_logs")
-        logs = list(logs_col.find({}, sort=[("timestamp", -1)]).limit(500))
+
+        logs = list(
+            logs_col.find(
+                {},
+                sort=[("timestamp", -1)]
+            ).limit(500)
+        )
+
         safe_logs = []
+
         for log in logs:
             sl = make_json_safe(dict(log))
+
             sl["id"] = str(log.get("_id", ""))
             sl["time"] = log.get("timestamp") or log.get("createdAt")
+
             event = str(log.get("event") or "")
             email = log.get("email")
+
             sl["level"] = log.get("level") or (
                 "warning" if event.startswith("failed_") else "info"
             )
+
             sl["source"] = log.get("source") or (
                 "auth"
                 if event in {
@@ -443,12 +613,20 @@ class AdminLogsView(APIView):
                 }
                 else "system"
             )
-            sl["actor"] = log.get("actor") or email or log.get("userId") or "System"
+
+            sl["actor"] = (
+                log.get("actor")
+                or email
+                or log.get("userId")
+                or "System"
+            )
+
             sl["message"] = log.get("message") or (
                 f"{event.replace('_', ' ').capitalize()} ({email})"
                 if event and email
                 else event.replace("_", " ").capitalize() or "System event"
             )
+
             safe_logs.append(sl)
 
         return Response({
@@ -463,4 +641,7 @@ class AdminLogsView(APIView):
 
         logs_col = get_collection("system_logs")
         logs_col.delete_many({})
-        return Response({"message": "Audit logs cleared successfully."})
+
+        return Response({
+            "message": "Audit logs cleared successfully."
+        })

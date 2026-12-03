@@ -367,24 +367,24 @@ class MyEntitlementsView(APIView):
     """
     GET /api/subscriptions/entitlements/
     Returns the logged-in user's subscription limits and features.
-    Also returns current monthly meeting usage for the frontend quota display.
+    Also returns the user's lifetime meeting usage for the quota display.
     """
 
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        from apps.subscriptions.permissions import get_monthly_meeting_count
+        from apps.subscriptions.permissions import get_meeting_usage_count
 
         user_id = str(request.user.id)
         entitlements = get_user_entitlements(user_id)
-        used_this_month = get_monthly_meeting_count(user_id)
-        limit = entitlements["monthly_meetings"]
-        remaining = None if limit is None else max(0, limit - used_this_month)
+        meetings_used = get_meeting_usage_count(user_id)
+        limit = entitlements["meeting_limit"]
+        remaining = None if limit is None else max(0, limit - meetings_used)
 
         return Response({
             "plan": entitlements["plan"],
             "limits": {
-                "monthlyMeetings": entitlements["monthly_meetings"],
+                "meetingLimit": limit,
                 "maxDurationMinutes": entitlements["max_duration_minutes"],
                 "maxUploadSizeMB": entitlements["max_upload_size_mb"],
             },
@@ -395,8 +395,7 @@ class MyEntitlementsView(APIView):
                 "teamWorkspace": entitlements["team_workspace"],
             },
             "usage": {
-                "meetingsThisMonth": used_this_month,
-                "meetingsUsed": used_this_month,
+                "meetingsUsed": meetings_used,
                 "meetingsRemaining": remaining,
             },
         })

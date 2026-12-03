@@ -47,21 +47,7 @@ function initials(name = "") {
 }
 
 function getMeetingUsage(meetings) {
-  const currentMonth = new Date().toISOString().slice(0, 7);
-
-  return (meetings || []).filter((meeting) => {
-    const meetingDate =
-      meeting.createdAt ||
-      meeting.created_at ||
-      meeting.date ||
-      "";
-    const duration = Number(meeting.duration || 0);
-
-    return (
-      duration > 0 &&
-      String(meetingDate).startsWith(currentMonth)
-    );
-  }).length;
+  return (meetings || []).length;
 }
 
 function DashboardLayout({ title, children }) {
@@ -133,25 +119,26 @@ function DashboardLayout({ title, children }) {
       : [];
 
   // Backend subscription usage.
-  const monthlyLimit =
-    member.limits?.monthlyMeetings ?? null;
+  const meetingLimit =
+    member.limits?.meetingLimit ??
+    member.limits?.monthlyMeetings ??
+    null;
 
-  const usedThisMonth = Number(
-    member.usage?.meetingsThisMonth ??
+  const meetingsUsed = Number(
     member.usage?.meetingsUsed ??
     getMeetingUsage(member.meetings)
   );
 
   const remaining =
-    monthlyLimit === null
+    meetingLimit === null
       ? null
-      : Math.max(0, monthlyLimit - usedThisMonth);
+      : Math.max(0, meetingLimit - meetingsUsed);
 
   const usagePercentage =
-    monthlyLimit !== null && monthlyLimit > 0
+    meetingLimit !== null && meetingLimit > 0
       ? Math.min(
           100,
-          Math.max(0, (usedThisMonth / monthlyLimit) * 100)
+          Math.max(0, (meetingsUsed / meetingLimit) * 100)
         )
       : 0;
 
@@ -170,22 +157,14 @@ function DashboardLayout({ title, children }) {
       >
         <Link
           to={links[0].to}
-          className="flex items-center gap-3 px-5 h-16 shrink-0"
+          className="flex items-center px-4 h-16 shrink-0"
+          aria-label="Athenura"
         >
-          <span className="sb-logo w-9 h-9 rounded-xl flex items-center justify-center">
-            <Icon name="sparkles" className="w-5 h-5" />
-          </span>
-
-          <span className="leading-tight">
-            <span className="sb-title block font-bold text-[17px]">
-              Meeting
-              <span className="sb-accent">Intel</span>
-            </span>
-
-            <span className="sb-muted block text-[10px] font-semibold tracking-[0.14em]">
-              AI MEETING INTELLIGENCE
-            </span>
-          </span>
+          <img
+            src="/Athenura.png"
+            alt="Athenura"
+            className="h-12 w-auto max-w-[220px] object-contain"
+          />
         </Link>
 
         <p className="sb-muted px-6 mt-4 mb-2 text-[11px] font-semibold tracking-[0.14em] uppercase">
@@ -242,17 +221,17 @@ function DashboardLayout({ title, children }) {
                     <span className="text-xl font-bold">
                       {remaining === null
                         ? "Unlimited"
-                        : `${remaining} of ${monthlyLimit}`}
+                        : `${remaining} of ${meetingLimit}`}
                     </span>{" "}
                     <span className="sb-muted text-xs">
                       {remaining === null
                         ? "uploads"
-                        : "uploads left this month"}
+                        : "uploads remaining"}
                     </span>
                   </p>
 
-                  {monthlyLimit !== null &&
-                    monthlyLimit > 0 && (
+                  {meetingLimit !== null &&
+                    meetingLimit > 0 && (
                       <div className="sb-track h-1.5 rounded mt-2">
                         <div
                           className="sb-fill h-1.5 rounded"

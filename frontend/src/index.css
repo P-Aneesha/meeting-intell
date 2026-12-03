@@ -151,12 +151,6 @@ tbody tr:hover {
   color: #6b7280;
 }
 
-.sb-logo {
-  color: #fff;
-  background: linear-gradient(135deg, #6d5ef5, #4a3fe0);
-  box-shadow: 0 6px 18px rgba(82, 70, 234, 0.3);
-}
-
 .sb-link {
   color: #4b5563;
   font-weight: 500;

@@ -1,53 +1,42 @@
 
-from datetime import datetime, timezone
-
 from services.storage.mongo import get_collection
 from .entitlements import get_user_entitlements
 
 
-def get_monthly_meeting_count(user_id):
+def get_meeting_usage_count(user_id):
     """
-    Count uploads from permanent upload history.
-    Deleting a meeting does not reduce this count.
+    Count all uploads from permanent history, including legacy meetings.
     """
 
     usage_col = get_collection("upload_usage")
+    meetings_col = get_collection("meetings")
 
-    now = datetime.now(timezone.utc)
-
-    month_start = now.replace(
-        day=1,
-        hour=0,
-        minute=0,
-        second=0,
-        microsecond=0,
-    )
-
-    return usage_col.count_documents({
+    user_filter = {
         "userId": str(user_id),
-        "createdAt": {
-            "$gte": month_start,
-            "$lt": now,
-        },
-    })
+    }
+
+    return max(
+        usage_col.count_documents(user_filter),
+        meetings_col.count_documents(user_filter),
+    )
 
 
 def check_meeting_limit(user_id):
     """Check whether the user can upload another meeting."""
 
     entitlements = get_user_entitlements(user_id)
-    limit = entitlements["monthly_meetings"]
+    limit = entitlements["meeting_limit"]
 
     if limit is None:
         return True, None
 
-    used = get_monthly_meeting_count(user_id)
+    used = get_meeting_usage_count(user_id)
 
     if used >= limit:
         return False, {
-            "error": "Monthly meeting limit reached.",
+            "error": "Meeting limit reached.",
             "plan": entitlements["plan"],
-            "monthlyLimit": limit,
+            "meetingLimit": limit,
             "meetingsUsed": used,
             "upgradeRequired": True,
         }

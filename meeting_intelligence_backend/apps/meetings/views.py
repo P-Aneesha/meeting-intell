@@ -295,7 +295,7 @@ class MeetingListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # 2. Check the monthly meeting allowance.
+        # 2. Check the lifetime meeting allowance.
 
         allowed, error_response = check_meeting_limit(user_id)
 

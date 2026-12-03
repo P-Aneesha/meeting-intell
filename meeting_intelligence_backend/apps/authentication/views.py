@@ -7,6 +7,7 @@ Handles Register, Login, Refresh, Logout, Password Reset, Profile
 from datetime import datetime
 
 from bson import ObjectId
+from bson.errors import InvalidId
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -94,6 +95,8 @@ class RegisterView(APIView):
                     "email": user_doc["email"],
                     "role": user_doc["role"],
                     "status": user_doc["status"],
+                    "phone": user_doc["phone"],
+                    "profilePicture": user_doc["profilePicture"],
                 },
                 "tokens": tokens,
             },
@@ -149,6 +152,7 @@ class LoginView(APIView):
 
         requested_role = request.data.get("role")
         user_role = user.get("role", "member")
+
         if requested_role and requested_role != user_role:
             return Response(
                 {"error": "Select the role assigned to this account."},
@@ -181,13 +185,19 @@ class LoginView(APIView):
                 "email": user.get("email"),
                 "role": user.get("role", "member"),
                 "status": user.get("status", "active"),
+                "phone": user.get("phone", ""),
+                "profilePicture": user.get("profilePicture", ""),
                 "totalMeetings": user.get("totalMeetings", 0),
                 "totalMinutesProcessed": user.get(
                     "totalMinutesProcessed", 0
                 ),
                 "plan": user.get("plan", "free"),
-                "subscriptionStatus": user.get("subscriptionStatus", "free"),
-                "razorpaySubscriptionId": user.get("razorpaySubscriptionId"),
+                "subscriptionStatus": user.get(
+                    "subscriptionStatus", "free"
+                ),
+                "razorpaySubscriptionId": user.get(
+                    "razorpaySubscriptionId"
+                ),
             },
             "tokens": tokens,
         })
@@ -239,7 +249,6 @@ class LogoutView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        # JWTs are stateless; the client clears its saved tokens.
         return Response({"message": "Successfully logged out"})
 
 
@@ -271,8 +280,93 @@ class CurrentUserView(APIView):
             "createdAt": user_doc.get("createdAt"),
             "lastLoginAt": user_doc.get("lastLoginAt"),
             "plan": user_doc.get("plan", "free"),
-            "subscriptionStatus": user_doc.get("subscriptionStatus", "free"),
-            "razorpaySubscriptionId": user_doc.get("razorpaySubscriptionId"),
+            "subscriptionStatus": user_doc.get(
+                "subscriptionStatus", "free"
+            ),
+            "razorpaySubscriptionId": user_doc.get(
+                "razorpaySubscriptionId"
+            ),
+        })
+
+
+class ProfileUpdateView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        users_col = get_collection("users")
+        user_id = str(request.user.id)
+        user_query = {"_id": user_id}
+
+        try:
+            user_query = {
+                "$or": [
+                    {"_id": user_id},
+                    {"_id": ObjectId(user_id)},
+                ],
+            }
+        except (InvalidId, TypeError):
+            pass
+
+        updates = {}
+
+        if "name" in request.data:
+            name = request.data.get("name", "").strip()
+            if len(name) < 2:
+                return Response(
+                    {"error": "Please enter your full name."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            updates["name"] = name
+
+        if "profilePicture" in request.data:
+            picture = request.data.get("profilePicture")
+            if picture is not None and not isinstance(picture, str):
+                return Response(
+                    {"error": "Invalid profile picture."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if picture and len(picture) > 500000:
+                return Response(
+                    {"error": "Profile picture is too large."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            updates["profilePicture"] = picture or ""
+
+        if not updates:
+            return Response(
+                {"error": "No profile changes provided."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        result = users_col.update_one(
+            user_query,
+            {"$set": updates},
+        )
+
+        if result.matched_count == 0:
+            return Response(
+                {"error": "User not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        user = users_col.find_one(user_query)
+
+        return Response({
+            "message": "Profile updated successfully.",
+            "user": {
+                "id": str(user["_id"]),
+                "name": user.get("name", ""),
+                "email": user.get("email", ""),
+                "role": user.get("role", "member"),
+                "status": user.get("status", "active"),
+                "phone": user.get("phone", ""),
+                "profilePicture": user.get("profilePicture", ""),
+                "totalMeetings": user.get("totalMeetings", 0),
+                "totalMinutesProcessed": user.get("totalMinutesProcessed", 0),
+                "plan": user.get("plan", "free"),
+                "subscriptionStatus": user.get("subscriptionStatus", "free"),
+                "razorpaySubscriptionId": user.get("razorpaySubscriptionId"),
+            },
         })
 
 
@@ -280,7 +374,6 @@ class ForgotPasswordView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
-        # This endpoint currently does not send an actual reset link.
         return Response({
             "message": (
                 "If this email is registered, a password reset link "

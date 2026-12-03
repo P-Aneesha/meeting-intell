@@ -19,7 +19,7 @@ export const planNames = {
 
 function PlansModal({ onClose }) {
   const { settings } = useData();
-  const { account, refreshEntitlements } = useMember();
+  const { account, limits, refreshEntitlements } = useMember();
 
   const currentPlan = account?.plan || "free";
 
@@ -36,7 +36,7 @@ function PlansModal({ onClose }) {
       period: "forever",
       description: "Get started with essential meeting intelligence.",
       features: [
-        "Limited monthly meetings",
+        `Up to ${limits?.meetingLimit ?? limits?.monthlyMeetings ?? 5} meeting uploads total`,
         "Basic transcription",
         "Meeting summaries",
         "Basic action items",
@@ -49,7 +49,7 @@ function PlansModal({ onClose }) {
       period: "month",
       description: "For individuals who want more from every meeting.",
       features: [
-        "More monthly meetings",
+        "Unlimited meeting uploads",
         "AI-powered transcription",
         "Detailed meeting summaries",
         "Advanced action items",
@@ -116,11 +116,11 @@ function PlansModal({ onClose }) {
       const options = {
         key: razorpayKey,
         subscription_id: subscriptionId,
-        name: "meeting intelligence",
+        name: "Athenura",
         description:
           plan === "pro"
-            ? "meeting intelligence Pro Monthly Subscription"
-            : "meeting intelligence Team Monthly Subscription",
+            ? "Athenura Pro Monthly Subscription"
+            : "Athenura Team Monthly Subscription",
 
         prefill: {
           name: account?.name || "",

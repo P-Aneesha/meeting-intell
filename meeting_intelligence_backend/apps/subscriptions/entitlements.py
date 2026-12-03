@@ -9,8 +9,8 @@ from services.storage.mongo import get_collection
 
 PLAN_ENTITLEMENTS = {
     "free": {
-        "monthly_meetings": getattr(
-            settings, "FREE_MEMBER_MONTHLY_MEETINGS", 5
+        "meeting_limit": getattr(
+            settings, "FREE_MEMBER_MEETING_LIMIT", 5
         ),
         "max_duration_minutes": getattr(
             settings, "FREE_MEMBER_MAX_DURATION_MINUTES", 60
@@ -25,7 +25,7 @@ PLAN_ENTITLEMENTS = {
     },
 
     "pro": {
-        "monthly_meetings": None,
+        "meeting_limit": None,
         "max_duration_minutes": 180,
         "max_upload_size_mb": 200,
         "speaker_analytics": True,
@@ -35,7 +35,7 @@ PLAN_ENTITLEMENTS = {
     },
 
     "team": {
-        "monthly_meetings": None,
+        "meeting_limit": None,
         "max_duration_minutes": 180,
         "max_upload_size_mb": 200,
         "speaker_analytics": True,

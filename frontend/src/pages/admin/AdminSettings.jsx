@@ -9,7 +9,11 @@ import { inputClass, primaryButton } from "../../components/ui";
 function AdminSettings() {
   const { settings, updateSettings } = useData();
   const { updateProfile } = useAuth();
-  const [form, setForm] = useState(settings || { monthlyLimit: 5, maxMinutes: 60, maxFileSizeMb: 100 });
+  const [form, setForm] = useState(settings || {
+    monthlyLimit: 5,
+    maxMinutes: 60,
+    maxFileSizeMb: 100,
+  });
   const [saved, setSaved] = useState(false);
 
   function set(key, value) {
@@ -32,6 +36,7 @@ function AdminSettings() {
     <DashboardLayout title="Settings">
       <h2 className="text-xl font-semibold text-gray-900">Your account</h2>
       <p className="text-sm text-gray-500 mb-4">Your admin profile.</p>
+
       <div className="max-w-xl">
         <ProfilePanel
           roleLabel="Admin"
@@ -41,24 +46,27 @@ function AdminSettings() {
       </div>
 
       <h2 className="text-xl font-semibold text-gray-900 mt-8">System settings</h2>
-      <p className="text-sm text-gray-500 mb-4">These apply to everyone on MeetingIntel.</p>
+      <p className="text-sm text-gray-500 mb-4">
+        These apply to everyone on MeetingIntel.
+      </p>
+
       <form onSubmit={handleSave} className="space-y-6 max-w-3xl">
         <Panel title="Plan limits">
           <div className="p-4 grid sm:grid-cols-3 gap-4">
             <NumberField
-              label="Meetings per month"
+              label="Lifetime meetings per member"
               value={form.monthlyLimit}
-              onChange={(v) => set("monthlyLimit", v)}
+              onChange={(value) => set("monthlyLimit", value)}
             />
             <NumberField
               label="Max minutes per meeting"
               value={form.maxMinutes}
-              onChange={(v) => set("maxMinutes", v)}
+              onChange={(value) => set("maxMinutes", value)}
             />
             <NumberField
               label="Max file size (MB)"
               value={form.maxFileSizeMb}
-              onChange={(v) => set("maxFileSizeMb", v)}
+              onChange={(value) => set("maxFileSizeMb", value)}
             />
           </div>
         </Panel>
@@ -76,6 +84,7 @@ function AdminSettings() {
 
 function NumberField({ label, value, onChange }) {
   const id = label.toLowerCase().replace(/\W+/g, "-");
+
   return (
     <div>
       <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1">

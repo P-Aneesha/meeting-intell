@@ -1,9 +1,11 @@
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from bson import ObjectId
 from django.test import SimpleTestCase
-from rest_framework.test import APIRequestFactory
+from rest_framework.test import APIRequestFactory, force_authenticate
 
-from apps.authentication.views import LoginView
+from apps.authentication.views import LoginView, ProfileUpdateView
 
 
 class LoginRoleTests(SimpleTestCase):
@@ -65,3 +67,47 @@ class LoginRoleTests(SimpleTestCase):
 
         self.assertEqual(response.status_code, 403)
         self.generate_tokens.assert_not_called()
+
+
+class ProfileUpdateTests(SimpleTestCase):
+    def test_profile_update_finds_users_with_object_id(self):
+        user_id = ObjectId()
+        user_doc = {
+            "_id": user_id,
+            "name": "Updated Admin",
+            "email": "admin@example.com",
+            "role": "admin",
+        }
+        users = Mock()
+        users.update_one.return_value.matched_count = 1
+        users.find_one.return_value = user_doc
+
+        with patch(
+            "apps.authentication.views.get_collection",
+            return_value=users,
+        ):
+            request = APIRequestFactory().patch(
+                "/api/auth/profile/",
+                {"name": "Updated Admin"},
+                format="json",
+            )
+            force_authenticate(
+                request,
+                user=SimpleNamespace(
+                    id=str(user_id),
+                    is_authenticated=True,
+                ),
+            )
+
+            response = ProfileUpdateView.as_view()(request)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["user"]["name"], "Updated Admin")
+        query = users.update_one.call_args.args[0]
+        self.assertEqual(
+            query["$or"],
+            [
+                {"_id": str(user_id)},
+                {"_id": user_id},
+            ],
+        )
